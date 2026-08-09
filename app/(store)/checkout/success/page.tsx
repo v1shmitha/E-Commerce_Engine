@@ -1,10 +1,13 @@
 import Link from "next/link"
 
-export default function CheckoutSuccessPage({
+export default async function CheckoutSuccessPage({
   searchParams,
 }: {
-  searchParams: { order?: string }
+  searchParams: Promise<{ order?: string; method?: string }>
 }) {
+  const { method } = await searchParams
+  const isCod = method === "cod"
+
   return (
     <div className="mx-auto max-w-lg px-6 py-24 text-center">
       <div className="w-12 h-12 bg-[#0A0A0A] rounded-full flex items-center justify-center mx-auto mb-6">
@@ -19,7 +22,9 @@ export default function CheckoutSuccessPage({
         Order Confirmed
       </h1>
       <p className="mt-3 text-sm text-[#8C8C8C]">
-        Thank you for your purchase. Your order is being processed.
+        {isCod
+          ? "Thank you for your order. Please have the exact amount ready for the courier when it arrives."
+          : "Thank you for your purchase. Your order is being processed."}
       </p>
       <div className="mt-8 flex flex-col gap-3">
         <Link

@@ -9,6 +9,7 @@ import {
   FolderTree,
   Bookmark,
   Receipt,
+  Tag,
   Users,
   Settings,
 } from "lucide-react"
@@ -21,6 +22,7 @@ const navItems = [
   { label: "Categories", href: "/admin/categories", icon: FolderTree },
   { label: "Collections", href: "/admin/collections", icon: Bookmark },
   { label: "Orders", href: "/admin/orders", icon: Receipt },
+  { label: "Coupons", href: "/admin/coupons", icon: Tag },
   { label: "Customers", href: "/admin/customers", icon: Users },
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ]

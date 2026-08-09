@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useCart } from "@/engine/hooks/useCart";
 import { useRouter } from "next/navigation";
-import { createCheckoutOrder } from "@/engine/api/checkout";
+import { createCheckoutOrder, createCodOrder } from "@/engine/api/checkout";
+import { checkCoupon } from "@/engine/api/coupons";
 
 type Address = {
   id: string;
@@ -47,6 +48,15 @@ export default function CheckoutClient({
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"CARD" | "COD">("CARD");
+
+  const [couponInput, setCouponInput] = useState("");
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    code: string;
+    discountAmount: number;
+  } | null>(null);
 
   const [newAddress, setNewAddress] = useState({
     fullName: `${customer.firstName} ${customer.lastName}`,
@@ -61,7 +71,8 @@ export default function CheckoutClient({
 
   const cartTotal = total();
   const shippingFee = cartTotal >= 5000 ? 0 : 350;
-  const orderTotal = cartTotal + shippingFee;
+  const discountAmount = appliedCoupon?.discountAmount ?? 0;
+  const orderTotal = Math.max(0, cartTotal + shippingFee - discountAmount);
 
   function formatLKR(amount: number) {
     return new Intl.NumberFormat("en-LK", {
@@ -69,6 +80,29 @@ export default function CheckoutClient({
       currency: "LKR",
       minimumFractionDigits: 0,
     }).format(amount);
+  }
+
+  async function handleApplyCoupon() {
+    if (!couponInput.trim()) return;
+    setCouponChecking(true);
+    setCouponError(null);
+
+    const result = await checkCoupon(couponInput, cartTotal);
+
+    setCouponChecking(false);
+
+    if (result.error) {
+      setCouponError(result.error);
+      return;
+    }
+
+    setAppliedCoupon({ code: result.code!, discountAmount: result.discountAmount! });
+    setCouponInput("");
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponError(null);
   }
 
   async function handleCheckout() {
@@ -94,7 +128,7 @@ export default function CheckoutClient({
               postalCode: selectedSaved.postalCode ?? undefined,
             };
 
-      const result = await createCheckoutOrder({
+      const orderInput = {
         customerId: customer.id,
         items: items.map((i) => ({
           variantId: i.variantId,
@@ -106,14 +140,34 @@ export default function CheckoutClient({
           !useNewAddress && selectedAddressId ? selectedAddressId : null,
         subtotal: cartTotal,
         shippingFee,
-        total: orderTotal,
-      });
+        couponCode: appliedCoupon?.code ?? null,
+      };
 
-      if (result.error) {
-        setError(result.error);
+      if (paymentMethod === "COD") {
+        const codResult = await createCodOrder(orderInput);
+
+        if (codResult.error || !codResult.orderId) {
+          setError(codResult.error ?? "Something went wrong. Please try again.");
+          setLoading(false);
+          return;
+        }
+
+        clearCart();
+        router.push(`/checkout/success?order=${codResult.orderId}&method=cod`);
+        return;
+      }
+
+      const result = await createCheckoutOrder(orderInput);
+
+      if (result.error || !result.total) {
+        setError(result.error ?? "Something went wrong. Please try again.");
         setLoading(false);
         return;
       }
+
+      // Use the server-computed total (post-discount) — never trust a
+      // client-side amount for what actually gets charged.
+      const chargeAmount = result.total;
 
       // Get hash from server
       const hashRes = await fetch("/api/payhere/hash", {
@@ -121,7 +175,7 @@ export default function CheckoutClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderId: result.payhereOrderId,
-          amount: orderTotal,
+          amount: chargeAmount,
         }),
       });
       const hashData = await hashRes.json();
@@ -423,6 +477,53 @@ export default function CheckoutClient({
           ))}
         </div>
 
+        {/* Promo Code */}
+        <div className="mb-6">
+          <h3 className="text-[10px] tracking-[0.15em] uppercase text-[#8C8C8C] mb-3">
+            Promo Code
+          </h3>
+          {appliedCoupon ? (
+            <div className="flex items-center justify-between border border-[#0A0A0A] px-4 py-3">
+              <div>
+                <p className="text-sm font-medium text-[#0A0A0A] font-mono">
+                  {appliedCoupon.code}
+                </p>
+                <p className="text-xs text-[#8C8C8C] mt-0.5">
+                  −{formatLKR(appliedCoupon.discountAmount)} applied
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveCoupon}
+                className="text-[11px] tracking-[0.1em] uppercase text-[#8C8C8C] hover:text-[#0A0A0A] transition-colors"
+              >
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value)}
+                placeholder="Enter code"
+                className="flex-1 border border-[#E0E0E0] px-3 py-2.5 text-sm uppercase focus:border-[#0A0A0A] outline-none transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleApplyCoupon}
+                disabled={couponChecking || !couponInput.trim()}
+                className="border border-[#0A0A0A] px-5 py-2.5 text-[11px] font-medium tracking-[0.15em] uppercase text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors disabled:opacity-50"
+              >
+                {couponChecking ? "Checking..." : "Apply"}
+              </button>
+            </div>
+          )}
+          {couponError && (
+            <p className="mt-2 text-xs text-red-600">{couponError}</p>
+          )}
+        </div>
+
         <div className="space-y-2 text-sm mb-6">
           <div className="flex justify-between text-[#8C8C8C]">
             <span>Subtotal</span>
@@ -432,9 +533,67 @@ export default function CheckoutClient({
             <span>Shipping</span>
             <span>{shippingFee === 0 ? "Free" : formatLKR(shippingFee)}</span>
           </div>
+          {discountAmount > 0 && (
+            <div className="flex justify-between text-red-600">
+              <span>Discount ({appliedCoupon?.code})</span>
+              <span>−{formatLKR(discountAmount)}</span>
+            </div>
+          )}
           <div className="flex justify-between font-medium text-[#0A0A0A] border-t border-[#E0E0E0] pt-2">
             <span>Total</span>
             <span>{formatLKR(orderTotal)}</span>
+          </div>
+        </div>
+
+        {/* Payment Method */}
+        <div className="mb-6">
+          <h3 className="text-[10px] tracking-[0.15em] uppercase text-[#8C8C8C] mb-3">
+            Payment Method
+          </h3>
+          <div className="space-y-3">
+            <label
+              className={`flex items-start gap-3 border p-4 cursor-pointer transition-colors ${
+                paymentMethod === "CARD"
+                  ? "border-[#0A0A0A]"
+                  : "border-[#E0E0E0] hover:border-[#8C8C8C]"
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                checked={paymentMethod === "CARD"}
+                onChange={() => setPaymentMethod("CARD")}
+                className="mt-0.5 accent-[#0A0A0A]"
+              />
+              <div className="text-sm">
+                <p className="font-medium text-[#0A0A0A]">Pay Online</p>
+                <p className="text-[#8C8C8C] text-xs mt-0.5">
+                  Visa, Mastercard, eZ Cash · Secured by PayHere
+                </p>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 border p-4 cursor-pointer transition-colors ${
+                paymentMethod === "COD"
+                  ? "border-[#0A0A0A]"
+                  : "border-[#E0E0E0] hover:border-[#8C8C8C]"
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                checked={paymentMethod === "COD"}
+                onChange={() => setPaymentMethod("COD")}
+                className="mt-0.5 accent-[#0A0A0A]"
+              />
+              <div className="text-sm">
+                <p className="font-medium text-[#0A0A0A]">Cash on Delivery</p>
+                <p className="text-[#8C8C8C] text-xs mt-0.5">
+                  Pay in cash when your order arrives
+                </p>
+              </div>
+            </label>
           </div>
         </div>
 
@@ -449,11 +608,17 @@ export default function CheckoutClient({
           disabled={loading}
           className="w-full bg-[#0A0A0A] text-white py-4 text-[11px] font-medium tracking-[0.2em] uppercase hover:bg-[#2a2a2a] transition-colors disabled:opacity-50"
         >
-          {loading ? "Processing..." : `Pay ${formatLKR(orderTotal)}`}
+          {loading
+            ? "Processing..."
+            : paymentMethod === "COD"
+              ? `Place Order · ${formatLKR(orderTotal)}`
+              : `Pay ${formatLKR(orderTotal)}`}
         </button>
 
         <p className="mt-3 text-center text-xs text-[#8C8C8C]">
-          Secured by PayHere · Visa · Mastercard · eZ Cash
+          {paymentMethod === "COD"
+            ? "Have the exact amount ready for the courier."
+            : "Secured by PayHere · Visa · Mastercard · eZ Cash"}
         </p>
       </div>
     </div>

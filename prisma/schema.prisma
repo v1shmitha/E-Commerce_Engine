@@ -37,7 +37,13 @@ enum PaymentMethod {
   FRIMI
   IPAY
   HELAPAY
+  COD
   OTHER
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
 }
 
 // ─── CUSTOMER ────────────────────────────────────────────
@@ -210,6 +216,7 @@ model Order {
   subtotal          Decimal       @db.Decimal(10, 2)
   shippingFee       Decimal       @db.Decimal(10, 2) @default(0)
   discount          Decimal       @db.Decimal(10, 2) @default(0)
+  couponCode        String?
   total             Decimal       @db.Decimal(10, 2)
   notes             String?
   createdAt         DateTime      @default(now())
@@ -286,4 +293,22 @@ model StoreSetting {
   updatedAt DateTime @updatedAt
 
   @@map("store_settings")
+}
+// ─── COUPON ──────────────────────────────────────────────
+
+model Coupon {
+  id            String       @id @default(cuid())
+  code          String       @unique
+  description   String?
+  discountType  DiscountType
+  discountValue Decimal      @db.Decimal(10, 2)
+  minOrderValue Decimal      @db.Decimal(10, 2) @default(0)
+  maxUses       Int?
+  usedCount     Int          @default(0)
+  isActive      Boolean      @default(true)
+  expiresAt     DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@map("coupons")
 }
