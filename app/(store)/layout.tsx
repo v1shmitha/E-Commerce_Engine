@@ -36,13 +36,27 @@ export default function StorefrontLayout({
         <StorefrontNav />
         <main className="flex-1">{children}</main>
         <footer className="border-t border-[#E0E0E0] py-10 bg-white">
-          <div className="mx-auto max-w-7xl px-6 flex items-center justify-between">
+          <div className="mx-auto max-w-7xl px-6 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
             <span
               className="text-sm font-medium text-[#0A0A0A]"
               style={{ fontFamily: "var(--font-serif)" }}
             >
               {storeConfig.name}
             </span>
+            <nav className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[#8C8C8C]">
+              <a href="/shipping-info" className="hover:text-[#0A0A0A] transition-colors">
+                Shipping Info
+              </a>
+              <a href="/returns-policy" className="hover:text-[#0A0A0A] transition-colors">
+                Returns &amp; Refunds
+              </a>
+              <a href="/terms" className="hover:text-[#0A0A0A] transition-colors">
+                Terms of Service
+              </a>
+              <a href="/privacy-policy" className="hover:text-[#0A0A0A] transition-colors">
+                Privacy Policy
+              </a>
+            </nav>
             <span className="text-xs text-[#8C8C8C]">
               © {new Date().getFullYear()} All rights reserved.
             </span>
