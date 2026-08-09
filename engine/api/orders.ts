@@ -16,8 +16,9 @@ export async function updateOrder(orderId: string, formData: FormData) {
   await prisma.order.update({
     where: { id: orderId },
     data: {
-      status: "CANCELLED",
-      paymentStatus: "CANCELLED",
+      status,
+      paymentStatus,
+      notes: notes || null,
     },
   });
 
