@@ -171,6 +171,11 @@ export default async function ProductDetailPage({
             ) : (
               <div className="absolute inset-0 bg-[#F2F2F2]" />
             )}
+            {totalStock === 0 && (
+              <div className="absolute top-3 left-3 bg-white px-2 py-1 text-[10px] tracking-[0.1em] uppercase text-[#8C8C8C]">
+                Sold Out
+              </div>
+            )}
           </div>
           {product.images.length > 1 && (
             <div className="grid grid-cols-4 gap-2">

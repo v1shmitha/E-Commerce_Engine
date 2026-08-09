@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { Minus, Plus } from "lucide-react"
 import { useCart } from "@/engine/hooks/useCart"
 
 type Variant = {
@@ -38,6 +39,7 @@ export default function AddToCartButton({
     colours[0] ?? null
   )
   const [added, setAdded] = useState(false)
+  const [quantity, setQuantity] = useState(1)
 
   const selectedVariant = variants.find((v) => {
     const attrs = v.attributes as Record<string, string>
@@ -45,6 +47,13 @@ export default function AddToCartButton({
   })
 
   const outOfStock = selectedVariant ? selectedVariant.stock === 0 : true
+
+  // Keep the selected quantity valid whenever size/colour changes the
+  // selected variant (e.g. a lower-stock variant can't keep a higher qty).
+  useEffect(() => {
+    if (!selectedVariant) return
+    setQuantity((q) => Math.min(Math.max(q, 1), Math.max(selectedVariant.stock, 1)))
+  }, [selectedVariant?.id, selectedVariant?.stock])
 
   function handleAddToCart() {
     if (!selectedVariant || outOfStock) return
@@ -59,11 +68,12 @@ export default function AddToCartButton({
       size: attrs.size ?? "",
       colour: attrs.colour ?? "",
       price: selectedVariant.price,
-      quantity: 1,
+      quantity,
       imageUrl: product.image,
     })
 
     setAdded(true)
+    setQuantity(1)
     setTimeout(() => setAdded(false), 2000)
   }
 
@@ -151,6 +161,40 @@ export default function AddToCartButton({
             ? `Only ${selectedVariant.stock} left`
             : "In stock"}
         </p>
+      )}
+
+      {/* Quantity selector */}
+      {!outOfStock && selectedVariant && (
+        <div>
+          <p className="text-[10px] tracking-[0.2em] uppercase text-[#8C8C8C] mb-3">
+            Quantity
+          </p>
+          <div className="flex items-center border border-[#E0E0E0] w-fit">
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              disabled={quantity <= 1}
+              aria-label="Decrease quantity"
+              className="w-9 h-9 flex items-center justify-center text-[#0A0A0A] hover:bg-[#F2F2F2] disabled:text-[#E0E0E0] disabled:cursor-not-allowed transition-colors"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <span className="w-10 text-center text-sm text-[#0A0A0A]">
+              {quantity}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setQuantity((q) => Math.min(selectedVariant.stock, q + 1))
+              }
+              disabled={quantity >= selectedVariant.stock}
+              aria-label="Increase quantity"
+              className="w-9 h-9 flex items-center justify-center text-[#0A0A0A] hover:bg-[#F2F2F2] disabled:text-[#E0E0E0] disabled:cursor-not-allowed transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Add to cart */}
