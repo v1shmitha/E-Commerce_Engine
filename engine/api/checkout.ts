@@ -3,6 +3,7 @@
 import { prisma } from "@/engine/lib/prisma"
 import { sendOrderConfirmationEmail, sendAdminNewOrderEmail } from "@/engine/lib/email"
 import { validateCoupon } from "@/engine/api/coupons"
+import { storeConfig } from "@/engine/lib/config"
 
 function generateOrderNumber(): string {
   const date = new Date()
@@ -11,6 +12,70 @@ function generateOrderNumber(): string {
     .toString()
     .padStart(4, "0")
   return `ORD-${dateStr}-${random}`
+}
+
+type ResolvedItem = {
+  variantId: string
+  quantity: number
+  unitPrice: number
+  totalPrice: number
+}
+
+/**
+ * Re-fetches each variant's real price/stock/active-status from the DB and
+ * recomputes line totals (and subtotal) from that — never trusts unitPrice
+ * or subtotal computed on the client, since cart state (Zustand, persisted
+ * to localStorage) is fully attacker-controllable.
+ */
+async function resolveOrderItems(
+  items: { variantId: string; quantity: number }[]
+): Promise<
+  | { error: string; resolvedItems: null; subtotal: 0 }
+  | { error: null; resolvedItems: ResolvedItem[]; subtotal: number }
+> {
+  if (items.length === 0) {
+    return { error: "Your cart is empty.", resolvedItems: null, subtotal: 0 }
+  }
+
+  const variants = await prisma.productVariant.findMany({
+    where: { id: { in: items.map((i) => i.variantId) } },
+  })
+  const variantMap = new Map(variants.map((v) => [v.id, v]))
+
+  const resolvedItems: ResolvedItem[] = []
+  let subtotal = 0
+
+  for (const item of items) {
+    const variant = variantMap.get(item.variantId)
+
+    if (!variant || !variant.isActive) {
+      return {
+        error: "One or more items in your cart are no longer available.",
+        resolvedItems: null,
+        subtotal: 0,
+      }
+    }
+    if (item.quantity < 1 || variant.stock < item.quantity) {
+      return {
+        error: `Only ${variant.stock} left in stock for one of the items in your cart.`,
+        resolvedItems: null,
+        subtotal: 0,
+      }
+    }
+
+    const unitPrice = Number(variant.price)
+    const totalPrice = unitPrice * item.quantity
+    resolvedItems.push({ variantId: item.variantId, quantity: item.quantity, unitPrice, totalPrice })
+    subtotal += totalPrice
+  }
+
+  return { error: null, resolvedItems, subtotal }
+}
+
+/** Same public shipping policy the storefront displays, recomputed from the
+ * server-verified subtotal instead of trusting whatever fee the client sent. */
+function calculateShippingFee(subtotal: number): number {
+  return subtotal >= storeConfig.shipping.freeThreshold ? 0 : storeConfig.shipping.flatRate
 }
 
 /**
@@ -36,12 +101,10 @@ export async function createCheckoutOrder({
   items,
   shippingAddress,
   existingAddressId,
-  subtotal,
-  shippingFee,
   couponCode,
 }: {
   customerId: string
-  items: { variantId: string; quantity: number; unitPrice: number }[]
+  items: { variantId: string; quantity: number }[]
   shippingAddress: {
     fullName: string
     phone: string
@@ -53,11 +116,16 @@ export async function createCheckoutOrder({
     postalCode?: string | null
   }
   existingAddressId?: string | null
-  subtotal: number
-  shippingFee: number
   couponCode?: string | null
 }) {
   try {
+    const itemsResult = await resolveOrderItems(items)
+    if (!itemsResult.resolvedItems) {
+      return { orderId: null, payhereOrderId: null, total: null, error: itemsResult.error }
+    }
+    const { resolvedItems, subtotal } = itemsResult
+    const shippingFee = calculateShippingFee(subtotal)
+
     const { discount, couponId, code, error: couponError } = await resolveDiscount(couponCode, subtotal)
     if (couponError) {
       return { orderId: null, payhereOrderId: null, total: null, error: couponError }
@@ -103,11 +171,11 @@ export async function createCheckoutOrder({
           couponCode: code,
           total,
           items: {
-            create: items.map((item) => ({
+            create: resolvedItems.map((item) => ({
               variantId: item.variantId,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
-              totalPrice: item.unitPrice * item.quantity,
+              totalPrice: item.totalPrice,
             })),
           },
         },
@@ -150,12 +218,10 @@ export async function createCodOrder({
   items,
   shippingAddress,
   existingAddressId,
-  subtotal,
-  shippingFee,
   couponCode,
 }: {
   customerId: string
-  items: { variantId: string; quantity: number; unitPrice: number }[]
+  items: { variantId: string; quantity: number }[]
   shippingAddress: {
     fullName: string
     phone: string
@@ -167,11 +233,16 @@ export async function createCodOrder({
     postalCode?: string | null
   }
   existingAddressId?: string | null
-  subtotal: number
-  shippingFee: number
   couponCode?: string | null
 }) {
   try {
+    const itemsResult = await resolveOrderItems(items)
+    if (!itemsResult.resolvedItems) {
+      return { orderId: null, error: itemsResult.error }
+    }
+    const { resolvedItems, subtotal } = itemsResult
+    const shippingFee = calculateShippingFee(subtotal)
+
     const { discount, couponId, code, error: couponError } = await resolveDiscount(couponCode, subtotal)
     if (couponError) {
       return { orderId: null, error: couponError }
@@ -216,11 +287,11 @@ export async function createCodOrder({
           couponCode: code,
           total,
           items: {
-            create: items.map((item) => ({
+            create: resolvedItems.map((item) => ({
               variantId: item.variantId,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
-              totalPrice: item.unitPrice * item.quantity,
+              totalPrice: item.totalPrice,
             })),
           },
         },
@@ -238,7 +309,7 @@ export async function createCodOrder({
 
     // COD has no payment webhook to decrement stock later, so it happens
     // here at order creation instead.
-    for (const item of items) {
+    for (const item of resolvedItems) {
       await prisma.productVariant.update({
         where: { id: item.variantId },
         data: { stock: { decrement: item.quantity } },

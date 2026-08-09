@@ -46,20 +46,37 @@ export async function POST(req: NextRequest) {
 
   const statusCodeNum = parseInt(statusCode, 10);
 
+  // Defense in depth: /api/payhere/hash only ever signs the amount stored on
+  // the Payment row, so this should always match — but if it somehow doesn't,
+  // never let a "successful" notification with the wrong amount complete the
+  // order.
+  const amountMismatch =
+    Math.abs(Number(amount) - Number(payment.amount)) > 0.01;
+
+  if (statusCodeNum === 2 && amountMismatch) {
+    console.error(
+      `PayHere notify: amount mismatch for order ${orderId} — expected ${payment.amount}, received ${amount}. Treating as failed.`
+    );
+  }
+
+  const paidSuccessfully = statusCodeNum === 2 && !amountMismatch;
+
   // Map PayHere status codes
   const paymentStatus =
-    statusCodeNum === 2
+    paidSuccessfully
       ? "COMPLETED"
-      : statusCodeNum === 0
+      : statusCodeNum === 2 // success code, but amount didn't match
         ? "FAILED"
-        : statusCodeNum === -1
-          ? "CANCELLED"
-          : statusCodeNum === -2
-            ? "CHARGEDBACK"
-            : "PENDING";
+        : statusCodeNum === 0
+          ? "FAILED"
+          : statusCodeNum === -1
+            ? "CANCELLED"
+            : statusCodeNum === -2
+              ? "CHARGEDBACK"
+              : "PENDING";
 
   const orderStatus =
-    statusCodeNum === 2
+    paidSuccessfully
       ? "PROCESSING"
       : statusCodeNum === -1
         ? "CANCELLED"
@@ -103,7 +120,7 @@ export async function POST(req: NextRequest) {
   });
 
   // Decrement stock on successful payment only
-  if (statusCodeNum === 2) {
+  if (paidSuccessfully) {
     for (const item of payment.order.items) {
       await prisma.productVariant.update({
         where: { id: item.variantId },
@@ -112,7 +129,7 @@ export async function POST(req: NextRequest) {
     }
   }
   
-  if (statusCodeNum === 2) {
+  if (paidSuccessfully) {
     const fullOrder = await prisma.order.findUnique({
       where: { id: payment.orderId },
       include: {

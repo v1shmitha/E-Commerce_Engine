@@ -130,16 +130,16 @@ export default function CheckoutClient({
 
       const orderInput = {
         customerId: customer.id,
+        // No price here — the server re-fetches each variant's real price
+        // from the DB rather than trusting cart state, which is client-side
+        // and could be tampered with.
         items: items.map((i) => ({
           variantId: i.variantId,
           quantity: i.quantity,
-          unitPrice: i.price,
         })),
         shippingAddress,
         existingAddressId:
           !useNewAddress && selectedAddressId ? selectedAddressId : null,
-        subtotal: cartTotal,
-        shippingFee,
         couponCode: appliedCoupon?.code ?? null,
       };
 
@@ -165,17 +165,13 @@ export default function CheckoutClient({
         return;
       }
 
-      // Use the server-computed total (post-discount) — never trust a
-      // client-side amount for what actually gets charged.
-      const chargeAmount = result.total;
-
-      // Get hash from server
+      // The hash route looks up the authoritative charge amount itself from
+      // the Payment row — it doesn't accept one from the client.
       const hashRes = await fetch("/api/payhere/hash", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orderId: result.payhereOrderId,
-          amount: chargeAmount,
         }),
       });
       const hashData = await hashRes.json();
