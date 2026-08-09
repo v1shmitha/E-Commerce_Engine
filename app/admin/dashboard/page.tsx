@@ -1,25 +1,125 @@
-const stats = [
-  { label: "Total Revenue", value: "LKR 0" },
-  { label: "Total Orders", value: "0" },
-  { label: "Total Products", value: "5" },
-  { label: "Total Customers", value: "0" },
-]
+import { prisma } from "@/engine/lib/prisma"
+import Link from "next/link"
+import { AlertTriangle } from "lucide-react"
 
-export default function AdminDashboardPage() {
+const LOW_STOCK_THRESHOLD = 5
+
+function formatLKR(amount: number) {
+  return new Intl.NumberFormat("en-LK", {
+    style: "currency",
+    currency: "LKR",
+    minimumFractionDigits: 0,
+  }).format(amount)
+}
+
+export default async function AdminDashboardPage() {
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
+
+  const [
+    revenueResult,
+    revenueThisWeekResult,
+    totalOrders,
+    ordersThisWeek,
+    totalProducts,
+    totalCustomers,
+    lowStockVariants,
+  ] = await Promise.all([
+    prisma.order.aggregate({
+      where: { paymentStatus: "COMPLETED" },
+      _sum: { total: true },
+    }),
+    prisma.order.aggregate({
+      where: { paymentStatus: "COMPLETED", createdAt: { gte: sevenDaysAgo } },
+      _sum: { total: true },
+    }),
+    prisma.order.count(),
+    prisma.order.count({ where: { createdAt: { gte: sevenDaysAgo } } }),
+    prisma.product.count({ where: { isActive: true } }),
+    prisma.customer.count({ where: { role: "CUSTOMER" } }),
+    prisma.productVariant.findMany({
+      where: { isActive: true, stock: { lte: LOW_STOCK_THRESHOLD } },
+      include: { product: { select: { id: true, name: true } } },
+      orderBy: { stock: "asc" },
+      take: 8,
+    }),
+  ])
+
+  const totalRevenue = Number(revenueResult._sum.total ?? 0)
+  const revenueThisWeek = Number(revenueThisWeekResult._sum.total ?? 0)
+
+  const stats = [
+    {
+      label: "Total Revenue",
+      value: formatLKR(totalRevenue),
+      sublabel: `${formatLKR(revenueThisWeek)} this week`,
+    },
+    {
+      label: "Total Orders",
+      value: totalOrders.toString(),
+      sublabel: `${ordersThisWeek} this week`,
+    },
+    { label: "Total Products", value: totalProducts.toString() },
+    { label: "Total Customers", value: totalCustomers.toString() },
+  ]
+
   return (
     <div>
       <h1 className="text-xl font-semibold">Dashboard</h1>
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-lg border bg-white p-4"
-          >
+          <div key={stat.label} className="rounded-lg border bg-white p-4">
             <p className="text-sm text-gray-500">{stat.label}</p>
             <p className="mt-2 text-2xl font-semibold">{stat.value}</p>
+            {stat.sublabel && (
+              <p className="mt-1 text-xs text-gray-400">{stat.sublabel}</p>
+            )}
           </div>
         ))}
+      </div>
+
+      <div className="mt-6 rounded-lg border bg-white">
+        <div className="flex items-center gap-2 border-b px-6 py-4">
+          <AlertTriangle className="h-4 w-4 text-amber-500" />
+          <h2 className="font-semibold text-gray-900">Low Stock</h2>
+          <span className="text-xs text-gray-400">
+            ({LOW_STOCK_THRESHOLD} units or fewer)
+          </span>
+        </div>
+
+        {lowStockVariants.length === 0 ? (
+          <p className="px-6 py-8 text-center text-sm text-gray-400">
+            All variants are well stocked.
+          </p>
+        ) : (
+          <div className="divide-y">
+            {lowStockVariants.map((variant) => (
+              <Link
+                key={variant.id}
+                href={`/admin/products/${variant.product.id}`}
+                className="flex items-center justify-between px-6 py-3 text-sm hover:bg-gray-50/50 transition-colors"
+              >
+                <div>
+                  <p className="font-medium text-gray-900">
+                    {variant.product.name}
+                  </p>
+                  <p className="text-xs text-gray-500 font-mono mt-0.5">
+                    SKU: {variant.sku}
+                  </p>
+                </div>
+                <span
+                  className={`rounded-full px-2 py-1 text-xs font-medium ${
+                    variant.stock === 0
+                      ? "bg-red-100 text-red-700"
+                      : "bg-amber-100 text-amber-700"
+                  }`}
+                >
+                  {variant.stock === 0 ? "Out of stock" : `${variant.stock} left`}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

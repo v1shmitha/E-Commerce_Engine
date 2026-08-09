@@ -5,9 +5,13 @@ import { useState } from "react"
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
 
   async function handleSubmit(formData: FormData) {
+    setLoading(true)
+    setError(null)
     const result = await signIn(formData)
+    setLoading(false)
     if (result?.error) {
       setError(result.error)
     }
@@ -17,9 +21,14 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center px-4">
       <form
         action={handleSubmit}
-        className="w-full max-w-sm space-y-4 rounded-lg border p-6"
+        className="w-full max-w-sm space-y-5 border border-[#E0E0E0] p-8"
       >
-        <h1 className="text-xl font-semibold">Log in</h1>
+        <h1
+          className="text-2xl text-[#0A0A0A]"
+          style={{ fontFamily: "var(--font-serif, serif)" }}
+        >
+          Log in
+        </h1>
 
         {error && (
           <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">
@@ -28,7 +37,10 @@ export default function LoginPage() {
         )}
 
         <div className="space-y-2">
-          <label htmlFor="email" className="text-sm font-medium">
+          <label
+            htmlFor="email"
+            className="text-[10px] tracking-[0.15em] uppercase text-[#8C8C8C]"
+          >
             Email
           </label>
           <input
@@ -36,33 +48,45 @@ export default function LoginPage() {
             name="email"
             type="email"
             required
-            className="w-full rounded-md border px-3 py-2 text-sm"
+            className="w-full border border-[#E0E0E0] px-3 py-2.5 text-sm text-[#0A0A0A] focus:border-[#0A0A0A] outline-none transition-colors"
           />
         </div>
 
         <div className="space-y-2">
-          <label htmlFor="password" className="text-sm font-medium">
-            Password
-          </label>
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="password"
+              className="text-[10px] tracking-[0.15em] uppercase text-[#8C8C8C]"
+            >
+              Password
+            </label>
+            <a
+              href="/forgot-password"
+              className="text-xs text-[#8C8C8C] underline underline-offset-2"
+            >
+              Forgot password?
+            </a>
+          </div>
           <input
             id="password"
             name="password"
             type="password"
             required
-            className="w-full rounded-md border px-3 py-2 text-sm"
+            className="w-full border border-[#E0E0E0] px-3 py-2.5 text-sm text-[#0A0A0A] focus:border-[#0A0A0A] outline-none transition-colors"
           />
         </div>
 
         <button
           type="submit"
-          className="w-full rounded-md bg-black py-2 text-sm font-medium text-white"
+          disabled={loading}
+          className="w-full bg-[#0A0A0A] text-white py-3 text-[11px] font-medium tracking-[0.2em] uppercase hover:bg-[#2a2a2a] transition-colors disabled:opacity-50"
         >
-          Log in
+          {loading ? "Logging in..." : "Log in"}
         </button>
 
-        <p className="text-center text-sm text-gray-500">
+        <p className="text-center text-xs text-[#8C8C8C]">
           Don&apos;t have an account?{" "}
-          <a href="/signup" className="underline">
+          <a href="/signup" className="text-[#0A0A0A] underline underline-offset-2">
             Sign up
           </a>
         </p>
