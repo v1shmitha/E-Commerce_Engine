@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyPayHereHash, formatAmount } from "@/engine/lib/payhere";
 import { prisma } from "@/engine/lib/prisma";
-import { sendOrderConfirmationEmail } from "@/engine/lib/email";
+import { sendOrderConfirmationEmail, sendAdminNewOrderEmail } from "@/engine/lib/email";
 import { storeConfig } from "@/engine/lib/config";
 
 export async function POST(req: NextRequest) {
@@ -129,32 +129,47 @@ export async function POST(req: NextRequest) {
     });
 
     if (fullOrder) {
+      const emailItems = fullOrder.items.map((item) => {
+        const attrs = item.variant.attributes as Record<string, string>;
+        return {
+          productName: item.variant.product.name,
+          size: attrs.size ?? "",
+          colour: attrs.colour ?? "",
+          quantity: item.quantity,
+          unitPrice: Number(item.unitPrice),
+          totalPrice: Number(item.totalPrice),
+        };
+      });
+      const emailShippingAddress = {
+        fullName: fullOrder.shippingAddress.fullName,
+        addressLine1: fullOrder.shippingAddress.addressLine1,
+        addressLine2: fullOrder.shippingAddress.addressLine2,
+        city: fullOrder.shippingAddress.city,
+        district: fullOrder.shippingAddress.district,
+        phone: fullOrder.shippingAddress.phone,
+      };
+
       await sendOrderConfirmationEmail({
         to: fullOrder.customer.email,
         orderNumber: fullOrder.orderNumber,
         customerName: `${fullOrder.customer.firstName} ${fullOrder.customer.lastName}`,
-        items: fullOrder.items.map((item) => {
-          const attrs = item.variant.attributes as Record<string, string>;
-          return {
-            productName: item.variant.product.name,
-            size: attrs.size ?? "",
-            colour: attrs.colour ?? "",
-            quantity: item.quantity,
-            unitPrice: Number(item.unitPrice),
-            totalPrice: Number(item.totalPrice),
-          };
-        }),
+        items: emailItems,
         subtotal: Number(fullOrder.subtotal),
         shippingFee: Number(fullOrder.shippingFee),
         total: Number(fullOrder.total),
-        shippingAddress: {
-          fullName: fullOrder.shippingAddress.fullName,
-          addressLine1: fullOrder.shippingAddress.addressLine1,
-          addressLine2: fullOrder.shippingAddress.addressLine2,
-          city: fullOrder.shippingAddress.city,
-          district: fullOrder.shippingAddress.district,
-          phone: fullOrder.shippingAddress.phone,
-        },
+        shippingAddress: emailShippingAddress,
+      });
+
+      await sendAdminNewOrderEmail({
+        orderId: fullOrder.id,
+        orderNumber: fullOrder.orderNumber,
+        customerName: `${fullOrder.customer.firstName} ${fullOrder.customer.lastName}`,
+        customerEmail: fullOrder.customer.email,
+        customerPhone: fullOrder.customer.phone ?? fullOrder.shippingAddress.phone,
+        paymentMethod: mappedMethod,
+        items: emailItems,
+        total: Number(fullOrder.total),
+        shippingAddress: emailShippingAddress,
       });
     }
   }
