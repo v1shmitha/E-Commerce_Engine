@@ -1,8 +1,22 @@
 import { prisma } from "@/engine/lib/prisma"
 import Image from "next/image"
 import Link from "next/link"
+import { redirect } from "next/navigation"
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ code?: string }>
+}) {
+  const { code } = await searchParams
+
+  // Supabase auth emails (password recovery, etc.) redirect to the
+  // project's Site URL with `?code=` if the real redirectTo isn't in the
+  // Redirect URLs allow-list yet. Recover gracefully instead of dropping it.
+  if (code) {
+    redirect(`/auth/callback?code=${code}&next=/reset-password`)
+  }
+
   const [featuredProducts, collections] = await Promise.all([
     prisma.product.findMany({
       where: { isFeatured: true, isActive: true },
