@@ -54,25 +54,25 @@ export default async function HomePage({
     }).format(amount)
   }
 
-  const heroProduct = featuredProducts[0]
+  // Dedicated hero banner image — deliberately not tied to any single
+  // product (previously showed whichever item happened to be first in
+  // "featured products", which meant the hero changed unpredictably).
+  const HERO_IMAGE_URL =
+    "https://images.unsplash.com/photo-1445205170230-053b83016050?w=1920&q=80"
 
   return (
     <div>
 
       {/* Hero */}
       <section className="relative w-full aspect-[16/9] md:aspect-[21/9] bg-[#F2F2F2] overflow-hidden">
-        {heroProduct?.images[0] ? (
-          <Image
-            src={heroProduct.images[0].url}
-            alt={heroProduct.name}
-            fill
-            sizes="100vw"
-            className="object-cover"
-            priority
-          />
-        ) : (
-          <div className="absolute inset-0 bg-[#F2F2F2]" />
-        )}
+        <Image
+          src={HERO_IMAGE_URL}
+          alt="Racks of clothing on display in the store"
+          fill
+          sizes="100vw"
+          className="object-cover"
+          priority
+        />
 
         {/* Overlay */}
         <div className="absolute inset-0 bg-black/30" />
