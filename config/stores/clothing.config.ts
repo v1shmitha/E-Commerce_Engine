@@ -1,5 +1,5 @@
 export const storeConfig = {
-  name: "My Clothing Store",
+  name: "The Clothing Store",
   currency: "LKR",
   locale: "en-LK",
 
