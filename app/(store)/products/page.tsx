@@ -123,7 +123,7 @@ export default async function ProductsPage({
           className="text-3xl md:text-4xl text-[#0A0A0A]"
           style={{ fontFamily: "var(--font-serif)" }}
         >
-          All Products
+          {categories.find((c) => c.slug === category)?.name ?? "All Products"}
         </h1>
         <p className="text-sm text-[#8C8C8C]">{products.length} items</p>
       </div>
@@ -291,14 +291,14 @@ export default async function ProductsPage({
                           src={image.url}
                           alt={product.name}
                           fill
-                          sizes="(max-width: 768px) 50vw, 33vw"
+                          sizes="(max-width: 768px) 50vw, (max-width: 1280px) 30vw, 340px"
                           className="object-cover transition-transform duration-700 group-hover:scale-105"
                         />
                       ) : (
                         <div className="absolute inset-0 bg-[#F2F2F2]" />
                       )}
                       {totalStock === 0 && (
-                        <div className="absolute top-3 left-3 bg-white px-12 py-1 text-[10px] tracking-[0.1em] uppercase text-[#8C8C8C]">
+                        <div className="absolute top-3 left-3 bg-white px-2 py-1 text-[10px] tracking-[0.1em] uppercase text-[#8C8C8C]">
                           Sold Out
                         </div>
                       )}

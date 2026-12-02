@@ -72,7 +72,7 @@ export default async function WishlistPage() {
                       src={image.url}
                       alt={product.name}
                       fill
-                      sizes="(max-width: 768px) 50vw, 25vw"
+                      sizes="(max-width: 768px) 50vw, (max-width: 1280px) 25vw, 300px"
                       className="object-cover transition-transform duration-700 group-hover:scale-105"
                     />
                   ) : (

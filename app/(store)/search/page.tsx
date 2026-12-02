@@ -1,6 +1,20 @@
 import { prisma } from "@/engine/lib/prisma"
 import Image from "next/image"
 import Link from "next/link"
+import type { Metadata } from "next"
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>
+}): Promise<Metadata> {
+  const { q } = await searchParams
+  return {
+    title: q ? `Search: ${q}` : "Search",
+    // Search result pages are thin/duplicate content — keep them out of the index.
+    robots: { index: false, follow: true },
+  }
+}
 
 export default async function SearchPage({
   searchParams,
@@ -85,7 +99,7 @@ export default async function SearchPage({
                       src={image.url}
                       alt={product.name}
                       fill
-                      sizes="(max-width: 768px) 50vw, 25vw"
+                      sizes="(max-width: 768px) 50vw, (max-width: 1280px) 25vw, 300px"
                       className="object-cover transition-transform duration-700 group-hover:scale-105"
                     />
                   ) : (
