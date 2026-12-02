@@ -1,5 +1,21 @@
 import { prisma } from "@/engine/lib/prisma"
 import Link from "next/link"
+import type { Metadata } from "next"
+import { absoluteUrl, SITE_NAME } from "@/engine/lib/seo"
+
+// Rebuilt at most every 5 minutes so new/renamed categories appear without a redeploy.
+export const revalidate = 300
+
+export const metadata: Metadata = {
+  title: "Shop by Category",
+  description: `Browse every category at ${SITE_NAME}.`,
+  alternates: { canonical: absoluteUrl("/categories") },
+  openGraph: {
+    title: `Shop by Category | ${SITE_NAME}`,
+    description: `Browse every category at ${SITE_NAME}.`,
+    url: absoluteUrl("/categories"),
+  },
+}
 
 export default async function CategoriesPage() {
   const categories = await prisma.category.findMany({

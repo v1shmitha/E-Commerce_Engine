@@ -47,3 +47,6 @@ next-env.d.ts
 /lib/generated/prisma
 
 DEPLOYMENT.md
+
+# local credential notes — never commit
+URLs.txt

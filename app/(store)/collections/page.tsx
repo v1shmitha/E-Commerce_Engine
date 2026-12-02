@@ -1,6 +1,22 @@
 import { prisma } from "@/engine/lib/prisma";
 import Image from "next/image";
 import Link from "next/link";
+import type { Metadata } from "next";
+import { absoluteUrl, SITE_NAME } from "@/engine/lib/seo";
+
+// Rebuilt at most every 5 minutes so new/updated collections appear without a redeploy.
+export const revalidate = 300;
+
+export const metadata: Metadata = {
+  title: "Collections",
+  description: `Explore curated collections at ${SITE_NAME}.`,
+  alternates: { canonical: absoluteUrl("/collections") },
+  openGraph: {
+    title: `Collections | ${SITE_NAME}`,
+    description: `Explore curated collections at ${SITE_NAME}.`,
+    url: absoluteUrl("/collections"),
+  },
+};
 
 export default async function CollectionsPage() {
   const collections = await prisma.collection.findMany({
@@ -43,7 +59,7 @@ export default async function CollectionsPage() {
                   src={image}
                   alt={collection.name}
                   fill
-                  sizes="(max-width: 768px) 100vw, 50vw"
+                  sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 620px"
                   className="object-cover transition-transform duration-700 group-hover:scale-105"
                 />
               ) : (

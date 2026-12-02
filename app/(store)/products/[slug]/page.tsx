@@ -7,7 +7,7 @@ import Link from "next/link";
 import AddToCartButton from "@/engine/components/product/AddToCartButton";
 import { getWishlistIds } from "@/engine/api/wishlist";
 import { WishlistButton } from "@/engine/components/product/WishlistButton";
-import { absoluteUrl, truncate, SITE_NAME } from "@/engine/lib/seo";
+import { absoluteUrl, serializeJsonLd, truncate, SITE_NAME } from "@/engine/lib/seo";
 import { storeConfig } from "@/config/stores/clothing.config";
 
 // Memoised so generateMetadata and the page component share one query per request.
@@ -115,32 +115,69 @@ export default async function ProductDetailPage({
   const totalStock = product.variants.reduce((sum, v) => sum + v.stock, 0);
   const productUrl = absoluteUrl(`/products/${product.slug}`);
 
+  // Customers pay the variant price (see AddToCartButton), so offers are built
+  // from active variants; basePrice is only the fallback for variant-less products.
+  const availability =
+    totalStock > 0
+      ? "https://schema.org/InStock"
+      : "https://schema.org/OutOfStock";
+  const variantPrices = serializedVariants.map((v) => v.price);
+  const offers =
+    variantPrices.length > 0
+      ? {
+          "@type": "AggregateOffer",
+          url: productUrl,
+          priceCurrency: storeConfig.currency,
+          lowPrice: Math.min(...variantPrices),
+          highPrice: Math.max(...variantPrices),
+          offerCount: variantPrices.length,
+          availability,
+          itemCondition: "https://schema.org/NewCondition",
+        }
+      : {
+          "@type": "Offer",
+          url: productUrl,
+          priceCurrency: storeConfig.currency,
+          price: Number(product.basePrice),
+          availability,
+          itemCondition: "https://schema.org/NewCondition",
+        };
+
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    description: product.description ?? undefined,
-    image: product.images.map((i) => i.url),
-    sku: product.variants[0]?.sku ?? undefined,
-    category: product.category.name,
-    brand: { "@type": "Brand", name: SITE_NAME },
-    offers: {
-      "@type": "Offer",
-      url: productUrl,
-      priceCurrency: storeConfig.currency,
-      price: Number(product.basePrice),
-      availability:
-        totalStock > 0
-          ? "https://schema.org/InStock"
-          : "https://schema.org/OutOfStock",
-    },
+    "@graph": [
+      {
+        "@type": "Product",
+        "@id": `${productUrl}#product`,
+        name: product.name,
+        description: product.description ?? undefined,
+        image: product.images.map((i) => i.url),
+        sku: product.variants[0]?.sku ?? undefined,
+        category: product.category.name,
+        brand: { "@type": "Brand", name: SITE_NAME },
+        offers,
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: absoluteUrl("/") },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: product.category.name,
+            item: absoluteUrl(`/products?category=${product.category.slug}`),
+          },
+          { "@type": "ListItem", position: 3, name: product.name, item: productUrl },
+        ],
+      },
+    ],
   };
 
   return (
     <div className="mx-auto max-w-7xl px-6 py-12">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       {/* Breadcrumb */}
       <nav className="flex items-center gap-2 text-[11px] tracking-[0.1em] uppercase text-[#8C8C8C] mb-8">
@@ -164,7 +201,7 @@ export default async function ProductDetailPage({
                 src={primaryImage.url}
                 alt={primaryImage.altText ?? product.name}
                 fill
-                sizes="(max-width: 768px) 100vw, 50vw"
+                sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 600px"
                 className="object-cover"
                 priority
               />
@@ -188,7 +225,7 @@ export default async function ProductDetailPage({
                     src={img.url}
                     alt={img.altText ?? product.name}
                     fill
-                    sizes="25vw"
+                    sizes="(max-width: 768px) 25vw, (max-width: 1280px) 12vw, 150px"
                     className="object-cover"
                   />
                 </div>

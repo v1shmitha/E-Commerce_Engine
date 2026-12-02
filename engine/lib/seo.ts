@@ -15,6 +15,14 @@ export function absoluteUrl(path = "/"): string {
   return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/**
+ * Serialise a JSON-LD object for a <script type="application/ld+json"> tag.
+ * Escapes `<` so admin-entered text containing `</script>` can't break out of the tag.
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
 /** Trim/normalise a string for use as a meta description. */
 export function truncate(text: string, max = 160): string {
   const clean = text.replace(/\s+/g, " ").trim();
